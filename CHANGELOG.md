@@ -1,3 +1,9 @@
+# 2.1.0 — 2026-12-24
+
+- Read uploader IDs and types, views and rating percentages from the video grid. Resolve uploader links relative to the listing and keep thumbnail fallbacks.
+- Use `await client.get_video(url, load_playback=False)` to defer stream resolution. The default call still loads playback. If you load `"html"` directly, request `await video.load_sources("playback")` before reading stream fields, or let `video.download()` resolve them.
+- Requires `eaf-base-api>=5.1.0`.
+
 # 2.0.0
 
 Release 2.0.0

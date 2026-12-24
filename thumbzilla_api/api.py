@@ -59,15 +59,18 @@ class Video(BaseMedia):
     title: str | None = media_field("html")
     author_name: str | None = media_field("html")
     m3u8_url: str | None = media_field("html")
-    m3u8_base_url: str | None = media_field("html")
+    m3u8_base_url: str | None = media_field("playback")
     media_definitions: list[dict] | None = media_field("html")
 
     # Optional
     preview_video_url: str | None = None
     performers: list[str] | None = None
     uploader_url: str | None = None
+    uploader_id: str | None = None
+    uploader_type: str | None = None
+    rating_percent: str | None = None
 
-    loader_methods: ClassVar[dict[str, str]] = {"html": "_load_html"}
+    loader_methods: ClassVar[dict[str, str]] = {"html": "_load_html", "playback": "_load_playback"}
     LAYOUT_ANCHORS: ClassVar[tuple[str, ...]] = (
         "#mainContent",
         "#watch-container",
@@ -76,19 +79,18 @@ class Video(BaseMedia):
 
     async def _load_html(self) -> dict[str, object]:
         html_content = await get_html_content(url=self.url, core=self.core, owner=self)
-        data: dict = await asyncio.to_thread(self._extract_html, html_content)
-        m3u8_url = data.get("m3u8_url")
-        if not isinstance(m3u8_url, str):
-            logger.warning("No HLS metadata URL found for %s", self.url)
-            data["m3u8_base_url"] = None
-        else:
+        return await asyncio.to_thread(self._extract_html, html_content)
+
+    async def _load_playback(self) -> dict[str, object]:
+        url = await self.get_field("m3u8_url")
+        master = None
+        if isinstance(url, str) and url:
             try:
-                stuff = await get_html_content(core=self.core, url=m3u8_url, owner=self)
-                data["m3u8_base_url"] = self.get_m3u8_base_url(stuff)
-            except Exception as e:
-                logger.warning("Failed to fetch or build master m3u8 for %s: %s", self.url, e, exc_info=True)
-                data["m3u8_base_url"] = None
-        return data
+                content = await get_html_content(core=self.core, url=url, owner=self)
+                master = self.get_m3u8_base_url(content)
+            except Exception:
+                logger.warning("Failed to fetch or build master m3u8 for %s", self.url, exc_info=True)
+        return {"m3u8_base_url": master}
 
     def _parse_player_config(self, html_content: str) -> dict:
         idx = html_content.find("playervars:")
@@ -620,10 +622,13 @@ class Client:
         self.core.session.headers.update(HEADERS)
         self.core.session.cookies.update(COOKIES)
 
-    async def get_video(self, url: str, load_html: bool = True) -> Video:
+    async def get_video(self, url: str, load_html: bool = True, *, load_playback: bool = True) -> Video:
+        """Return page metadata first when load_playback is false. Downloads resolve it lazily."""
         video = Video(core=self.core, url=url)
         if load_html:
             await video.load_sources("html")
+            if load_playback:
+                await video.load_sources("playback")
         return video
 
     async def get_pornstar(self, url: str, load_html: bool = True) -> Pornstar:

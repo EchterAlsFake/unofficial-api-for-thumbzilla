@@ -23,4 +23,4 @@ from base_api.modules.static_functions import extract_video_grid
 
 
 def extractor_search(html_content: str, base_url: str = "https://www.thumbzilla.com") -> list:
-    return extract_video_grid(LexborHTMLParser(html_content), base_url, logger)
+    return extract_video_grid(LexborHTMLParser(html_content), base_url, logger, include_stats=True)
